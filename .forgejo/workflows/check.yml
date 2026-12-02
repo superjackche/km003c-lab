@@ -1,0 +1,28 @@
+name: Rust checks
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: km003c-lab-linux
+    timeout-minutes: 20
+    steps:
+      - name: Check out the exact Forgejo commit
+        env:
+          FORGEJO_JOB_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          git init -q
+          git remote add origin "${KM003C_FORGEJO_URL:-$FORGEJO_SERVER_URL}/$FORGEJO_REPOSITORY.git"
+          authorization=$(printf 'x-access-token:%s' "$FORGEJO_JOB_TOKEN" | base64 -w0)
+          GIT_TERMINAL_PROMPT=0 git -c "http.extraHeader=Authorization: Basic $authorization"             fetch --no-tags --depth 1 origin "$FORGEJO_SHA"
+          git checkout -q --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$FORGEJO_SHA"
+      - name: Format and test
+        run: ./script/check.sh

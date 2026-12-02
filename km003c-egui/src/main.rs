@@ -6,6 +6,7 @@ mod events;
 mod firmware_io;
 mod firmware_ui;
 mod gpu_plot;
+mod language;
 mod measurement_ui;
 mod metric_color;
 mod offline;
@@ -56,10 +57,10 @@ impl AppDirs {
     #[cfg(not(target_arch = "wasm32"))]
     fn locate() -> Self {
         Self {
-            preferences: dirs::config_dir().map(|dir| dir.join("km003c").join("preferences.json")),
+            preferences: dirs::config_dir().map(|dir| dir.join("km003c-lab").join("preferences.json")),
             journal: dirs::data_local_dir()
                 .unwrap_or_else(std::env::temp_dir)
-                .join("km003c")
+                .join("km003c-lab")
                 .join("journal"),
         }
     }
@@ -290,6 +291,7 @@ struct PowerMonitorApp {
     dirs: AppDirs,
     /// Preferences as last written, to save only changes
     saved_preferences: Preferences,
+    language: language::Language,
     /// Conversion of journals that earlier runs left behind
     #[cfg(not(target_arch = "wasm32"))]
     recovery: Option<JoinHandle<std::io::Result<Vec<RecoveryOutcome>>>>,
@@ -396,6 +398,7 @@ impl PowerMonitorApp {
             auto_connect_enabled: true,
             reconnect_at: None,
             dirs,
+            language: language::Language::from_chinese(preferences.ui_chinese),
             saved_preferences: preferences,
             #[cfg(not(target_arch = "wasm32"))]
             recovery,
@@ -410,6 +413,7 @@ impl PowerMonitorApp {
     fn preferences(&self) -> Preferences {
         let mut preferences = self.saved_preferences.clone();
         preferences.theme = self.theme;
+        preferences.ui_chinese = self.language.is_chinese();
         preferences.ui_scale = self.ui_scale;
         preferences.sample_rate = self.selected_rate;
         preferences.time_window_seconds = self.time_window.seconds();
@@ -584,21 +588,36 @@ impl PowerMonitorApp {
             ui.ctx().request_repaint_after(Duration::from_millis(100)); // 10fps when idle
         }
 
+        let language = self.language;
         egui::Panel::top("header").show(ui, |ui| {
             self.header_bar(ui);
             self.measurement_cards(ui);
             ui.add_enabled_ui(!self.firmware.usb_busy, |ui| self.acquisition_controls(ui));
             ui.horizontal_wrapped(|ui| {
-                ui.selectable_value(&mut self.active_tab, AppTab::Charts, "Charts");
-                ui.selectable_value(&mut self.active_tab, AppTab::Pd, "USB PD");
-                ui.selectable_value(&mut self.active_tab, AppTab::Recordings, "Recordings");
-                ui.selectable_value(&mut self.active_tab, AppTab::Firmware, "Firmware");
+                ui.selectable_value(&mut self.active_tab, AppTab::Charts, language.text("Charts", "曲线"));
+                ui.selectable_value(&mut self.active_tab, AppTab::Pd, language.text("USB PD", "PD 分析"));
+                ui.selectable_value(
+                    &mut self.active_tab,
+                    AppTab::Recordings,
+                    language.text("Recordings", "记录"),
+                );
+                ui.selectable_value(
+                    &mut self.active_tab,
+                    AppTab::Firmware,
+                    language.text("Firmware", "固件"),
+                );
             });
         });
         egui::Panel::bottom("status").show(ui, |ui| {
             ui.small(format!(
-                "{} samples · {} missing · {} discarded · {}",
-                self.total_samples, self.dropped_samples, self.discarded_repeats, self.recording_status
+                "{} {} · {} {} · {} {} · {}",
+                language.text("Samples", "采样"),
+                self.total_samples,
+                language.text("Missing", "缺样"),
+                self.dropped_samples,
+                language.text("Duplicates", "重复"),
+                self.discarded_repeats,
+                self.recording_status
             ));
         });
         egui::CentralPanel::default().show(ui, |ui| match self.active_tab {
@@ -657,14 +676,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         wgpu_options: gpu_plot::wgpu_options(),
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1024.0, 768.0])
-            .with_title("POWER-Z KM003C Monitor"),
+            .with_title("KM003C Lab"),
         ..Default::default()
     };
 
     let mut app = PowerMonitorApp::new(session, session_events, preferences, dirs);
 
     eframe::run_native(
-        "POWER-Z KM003C Monitor",
+        "KM003C Lab",
         options,
         Box::new(|cc| {
             configure_appearance(&cc.egui_ctx, &app.saved_preferences);

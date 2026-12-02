@@ -4,6 +4,7 @@ use crate::metric_color::MetricColor;
 
 impl PowerMonitorApp {
     pub(super) fn measurement_cards(&self, ui: &mut egui::Ui) {
+        let language = self.language;
         let age = self.last_sample_at.map(|time| time.elapsed().as_secs_f32());
         let fresh = self.streaming && age.is_some_and(|age| age < 2.0);
         if !fresh && ui.ctx().content_rect().height() >= 360.0 {
@@ -13,9 +14,17 @@ impl PowerMonitorApp {
             ));
         }
         let readings = [
-            ("Voltage", self.current_voltage, Metric::Voltage),
-            ("Current (signed)", self.current_current, Metric::SignedCurrent),
-            ("Power (signed)", self.current_power, Metric::SignedPower),
+            (language.text("Voltage", "电压"), self.current_voltage, Metric::Voltage),
+            (
+                language.text("Current (signed)", "电流"),
+                self.current_current,
+                Metric::SignedCurrent,
+            ),
+            (
+                language.text("Power (signed)", "功率"),
+                self.current_power,
+                Metric::SignedPower,
+            ),
         ];
         let compact = ui.available_width() < 330.0;
         let draw = |ui: &mut egui::Ui, (label, value, metric): (&str, f64, Metric)| {
@@ -106,6 +115,7 @@ impl PowerMonitorApp {
     }
 
     pub(super) fn acquisition_controls(&mut self, ui: &mut egui::Ui) {
+        let language = self.language;
         let separate_rate = ui.available_width() < 560.0;
         let short = ui.ctx().content_rect().height() < 360.0;
         ui.horizontal_wrapped(|ui| {
@@ -116,9 +126,9 @@ impl PowerMonitorApp {
                 .add_enabled(
                     ready,
                     egui::Button::new(if self.streaming {
-                        "Stop capture"
+                        language.text("Stop capture", "停止采样")
                     } else {
-                        "Start capture"
+                        language.text("Start capture", "开始采样")
                     }),
                 )
                 .clicked()
@@ -145,21 +155,22 @@ impl PowerMonitorApp {
         });
         if separate_rate && !short {
             ui.horizontal(|ui| {
-                ui.label("Sample rate");
+                ui.label(language.text("Sample rate", "采样率"));
                 self.sample_rate_control(ui);
             });
         }
     }
 
     fn capture_secondary_controls(&mut self, ui: &mut egui::Ui) {
+        let language = self.language;
         ui.separator();
         if ui
             .add_enabled(
                 self.plot_source == PlotSource::Live && !self.data_points.is_empty(),
                 egui::Button::new(if self.paused_view.is_some() {
-                    "Resume view"
+                    language.text("Resume view", "继续显示")
                 } else {
-                    "Pause view"
+                    language.text("Pause view", "暂停显示")
                 }),
             )
             .on_hover_text("Freeze the displayed samples. Acquisition and recording continue.")
@@ -168,7 +179,7 @@ impl PowerMonitorApp {
             self.toggle_view_pause();
         }
         if ui
-            .button("Follow live")
+            .button(language.text("Follow live", "回到实时"))
             .on_hover_text("Return to the latest live measurements")
             .clicked()
         {
@@ -179,7 +190,10 @@ impl PowerMonitorApp {
         ui.separator();
         if let Some(recorder) = &self.recorder {
             if ui
-                .add_enabled(!recorder.is_finishing(), egui::Button::new("Stop recording"))
+                .add_enabled(
+                    !recorder.is_finishing(),
+                    egui::Button::new(language.text("Stop recording", "结束录制")),
+                )
                 .clicked()
             {
                 self.stop_recording();
@@ -187,7 +201,7 @@ impl PowerMonitorApp {
         } else if ui
             .add_enabled(
                 self.streaming && !self.offline_busy,
-                egui::Button::new("Record to file"),
+                egui::Button::new(language.text("Record to file", "开始录制")),
             )
             .clicked()
         {
@@ -419,6 +433,35 @@ impl PowerMonitorApp {
         }
     }
 
+    fn cursor_readout(&self, ui: &mut egui::Ui) {
+        let language = self.language;
+        let series = self.series();
+        let Some(index) = self.shared_cursor.and_then(|time| series.nearest(time)) else {
+            ui.small(language.text(
+                "Hover a curve to read voltage, current and power together.",
+                "将指针移到曲线上可同时读取电压、电流和功率。",
+            ));
+            return;
+        };
+        let voltage = series.point(index, Metric::Voltage);
+        let current = series.point(index, Metric::SignedCurrent);
+        let power = series.point(index, Metric::SignedPower);
+        ui.horizontal_wrapped(|ui| {
+            ui.small(language.text("Cursor", "游标"));
+            ui.monospace(format!("{:.3} s", voltage.x));
+            for (value, metric) in [
+                (voltage.y, Metric::Voltage),
+                (current.y, Metric::SignedCurrent),
+                (power.y, Metric::SignedPower),
+            ] {
+                ui.colored_label(
+                    metric.color(ui.visuals().dark_mode),
+                    egui::RichText::new(format!("{value:.3} {}", metric.unit())).monospace(),
+                );
+            }
+        });
+    }
+
     pub(super) fn plots_panel(&mut self, ui: &mut egui::Ui) {
         let state = if self.plot_source == PlotSource::Offline {
             "Offline recording"
@@ -447,6 +490,7 @@ impl PowerMonitorApp {
         }
         let [first, last] = self.series().time_range();
         let time_range = self.navigate_charts(ui, first, last);
+        self.cursor_readout(ui);
         let indices: Vec<usize> = self.focused_chart.map_or_else(|| vec![0, 1, 2], |i| vec![i]);
         let plot_height =
             ((ui.available_height() - indices.len() as f32 * 28.0 - 30.0) / indices.len() as f32).max(80.0);

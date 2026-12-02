@@ -6,6 +6,7 @@ use super::*;
 /// one block of the side panel, so neither grows into a single unreadable
 /// function.
 pub(crate) fn configure_appearance(ctx: &egui::Context, preferences: &Preferences) {
+    crate::language::install_fonts(ctx);
     ctx.set_theme(match preferences.theme {
         AppearanceTheme::System => egui::ThemePreference::System,
         AppearanceTheme::Light => egui::ThemePreference::Light,
@@ -61,18 +62,19 @@ pub(crate) fn readable_color(ui: &egui::Ui, dark: egui::Color32) -> egui::Color3
 
 impl PowerMonitorApp {
     pub(crate) fn header_bar(&mut self, ui: &mut egui::Ui) {
+        let language = self.language;
         let menu_width = (ui.available_width() - 16.0).min(260.0);
         ui.horizontal_wrapped(|ui| {
-            ui.strong("KM003C");
-            ui.menu_button("Device", |ui| {
-                if ui.button("Settings & device info").clicked() {
+            ui.strong("KM003C Lab");
+            ui.menu_button(language.text("Device", "设备"), |ui| {
+                if ui.button(language.text("Settings & device info", "设置和设备信息")).clicked() {
                     self.settings_open = true;
                     ui.close();
                 }
                 if ui
                     .add_enabled(
                         !self.firmware.usb_busy && self.device_state.is_some(),
-                        egui::Button::new("Disconnect"),
+                        egui::Button::new(language.text("Disconnect", "断开")),
                     )
                     .clicked()
                 {
@@ -80,9 +82,14 @@ impl PowerMonitorApp {
                     ui.close();
                 }
             });
-            ui.menu_button("View", |ui| {
+            ui.menu_button(language.text("View", "视图"), |ui| {
                 ui.set_max_width(menu_width);
-                ui.label("Theme");
+                ui.horizontal(|ui| {
+                    ui.selectable_value(&mut self.language, crate::language::Language::English, "English");
+                    ui.selectable_value(&mut self.language, crate::language::Language::Chinese, "简体中文");
+                });
+                ui.separator();
+                ui.label(language.text("Theme", "主题"));
                 let previous = self.theme;
                 ui.horizontal(|ui| {
                     ui.selectable_value(&mut self.theme, AppearanceTheme::System, "System");
@@ -305,6 +312,7 @@ impl PowerMonitorApp {
     }
 
     pub(crate) fn live_capture_section(&mut self, ui: &mut egui::Ui) {
+        let language = self.language;
         {
             ui.heading("Live Capture");
             ui.label("Record incoming measurements or export the retained plot buffer.");
@@ -328,20 +336,26 @@ impl PowerMonitorApp {
                     ui.add_enabled(false, egui::Button::new("Finalizing..."));
                 }
                 Some(_) => {
-                    if ui.button("Stop Recording").clicked() {
+                    if ui.button(language.text("Stop Recording", "结束录制")).clicked() {
                         self.stop_recording();
                     }
                 }
                 None => {
                     ui.horizontal(|ui| {
                         if ui
-                            .add_enabled(self.streaming, egui::Button::new("Start Recording"))
+                            .add_enabled(
+                                self.streaming,
+                                egui::Button::new(language.text("Start Recording", "开始录制")),
+                            )
                             .clicked()
                         {
                             self.start_recording();
                         }
                         if ui
-                            .add_enabled(!self.data_points.is_empty(), egui::Button::new("Export Buffer"))
+                            .add_enabled(
+                                !self.data_points.is_empty(),
+                                egui::Button::new(language.text("Export Buffer", "导出曲线")),
+                            )
                             .clicked()
                         {
                             self.export_buffer();

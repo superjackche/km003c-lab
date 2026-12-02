@@ -74,6 +74,7 @@ impl PlotScaleSettings {
 #[non_exhaustive]
 pub struct Preferences {
     pub theme: AppearanceTheme,
+    pub ui_chinese: bool,
     /// User zoom in egui, independent of the display's scale factor.
     pub ui_scale: f32,
     pub sample_rate: SampleRate,
@@ -95,6 +96,7 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             theme: AppearanceTheme::System,
+            ui_chinese: false,
             ui_scale: 1.5,
             sample_rate: SampleRate::Sps50,
             time_window_seconds: Some(30.0),
@@ -181,6 +183,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("km003c-preferences-{}", std::process::id()));
         let path = dir.join("nested/preferences.json");
         let preferences = Preferences {
+            ui_chinese: true,
             sample_rate: SampleRate::Sps1000,
             time_window_seconds: None,
             plot_metrics: [Metric::SignedPower, Metric::Cc1, Metric::Energy],
