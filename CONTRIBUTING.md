@@ -11,4 +11,4 @@ Open bugs and pull requests on [GitHub](https://github.com/superjackche/km003c-l
 
 ## Releases
 
-Update `VERSION`, get a passing Forgejo run for the release commit, then build the native Mac binary and package it with `./script/package_macos.sh path/to/km003c-egui`. Verify the archive and its checksum and test connection, capture, and export on a real meter. Publish the same checked archive and checksum to Forgejo and GitHub. Push only the verified commit and the release tag to GitHub. GitHub Actions are disabled for this repository.
+Update `VERSION`, get a passing Forgejo run for the release commit, then build the native Mac binary and package it with `./script/package_macos.sh path/to/km003c-egui`. Verify the archive and its checksum and test connection, capture, and export on a real meter. Publish the archive and checksum to Forgejo first. Then run `./script/publish_github.sh vX.Y.Z RELEASE_NOTES` from an authenticated maintainer checkout. The script checks the local archive, requires the exact main commit and tag to exist on Forgejo, and publishes those references without forcing them. GitHub Actions are disabled for this repository.
